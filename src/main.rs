@@ -1,10 +1,11 @@
 use maelstrust::main_loop;
 
-use crate::id::GenerateIdNode;
+use crate::broadcast::BroadcastNode;
 
+mod broadcast;
 mod echo;
 mod id;
 
 fn main() -> anyhow::Result<()> {
-    main_loop::<GenerateIdNode, _>()
+    main_loop::<BroadcastNode, _>()
 }
