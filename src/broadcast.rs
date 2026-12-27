@@ -26,7 +26,7 @@ pub enum BroadcastPayload {
 pub struct BroadcastNode {
     id: String,
     messages: HashSet<usize>,
-    topology: HashMap<String, Vec<String>>,
+    topology: Vec<String>,
 }
 
 impl Node<BroadcastPayload> for BroadcastNode {
@@ -37,7 +37,7 @@ impl Node<BroadcastPayload> for BroadcastNode {
         Ok(Self {
             id,
             messages: HashSet::new(),
-            topology: HashMap::new(),
+            topology: Vec::new(),
         })
     }
     fn process(
@@ -50,7 +50,7 @@ impl Node<BroadcastPayload> for BroadcastNode {
                 self.messages.insert(message);
                 Message {
                     src: self.id.clone(),
-                    dest: msg.src,
+                    dest: msg.src.clone(),
                     body: MessageBody {
                         id: None,
                         in_reply_to: msg.body.id,
@@ -58,6 +58,20 @@ impl Node<BroadcastPayload> for BroadcastNode {
                     },
                 }
                 .send(output)?;
+                for dest in self.topology.clone() {
+                    if dest != msg.src {
+                        Message {
+                            src: self.id.clone(),
+                            dest,
+                            body: MessageBody {
+                                id: None,
+                                in_reply_to: None,
+                                payload: BroadcastPayload::Broadcast { message },
+                            },
+                        }
+                        .send(output)?;
+                    }
+                }
             }
             BroadcastPayload::BroadcastOk {} => {}
             BroadcastPayload::Read {} => {
@@ -76,7 +90,7 @@ impl Node<BroadcastPayload> for BroadcastNode {
             }
             BroadcastPayload::ReadOk { .. } => {}
             BroadcastPayload::Topology { topology } => {
-                self.topology = topology;
+                self.topology = topology.get(&self.id).unwrap().clone();
                 Message {
                     src: self.id.clone(),
                     dest: msg.src,
