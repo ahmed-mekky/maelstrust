@@ -20,6 +20,9 @@ pub enum BroadcastPayload {
         topology: HashMap<String, Vec<String>>,
     },
     TopologyOk {},
+    Propagate {
+        message: usize,
+    },
 }
 
 #[derive(Default)]
@@ -66,7 +69,7 @@ impl Node<BroadcastPayload> for BroadcastNode {
                             body: MessageBody {
                                 id: None,
                                 in_reply_to: None,
-                                payload: BroadcastPayload::Broadcast { message },
+                                payload: BroadcastPayload::Propagate { message },
                             },
                         }
                         .send(output)?;
@@ -103,6 +106,24 @@ impl Node<BroadcastPayload> for BroadcastNode {
                 .send(output)?;
             }
             BroadcastPayload::TopologyOk {} => {}
+            BroadcastPayload::Propagate { message } => {
+                if self.messages.insert(message) {
+                    for dest in self.topology.clone() {
+                        if dest != msg.src {
+                            Message {
+                                src: self.id.clone(),
+                                dest,
+                                body: MessageBody {
+                                    id: None,
+                                    in_reply_to: None,
+                                    payload: BroadcastPayload::Propagate { message },
+                                },
+                            }
+                            .send(output)?;
+                        }
+                    }
+                }
+            }
         };
         Ok(())
     }
