@@ -45,7 +45,7 @@ impl Node<BroadcastPayload> for BroadcastNode {
     {
         std::thread::spawn(move || {
             loop {
-                sleep(time::Duration::from_millis(10));
+                sleep(time::Duration::from_millis(100));
                 tx.send(
                     serde_json::to_string(&Message {
                         src: String::default(),
@@ -159,18 +159,7 @@ impl Node<BroadcastPayload> for BroadcastNode {
                 }
             }
             BroadcastPayload::Gossip { messages } => {
-                if messages != self.messages {
-                    self.messages.extend(messages);
-                    msg.prepare(
-                        None,
-                        None,
-                        None,
-                        Some(BroadcastPayload::Gossip {
-                            messages: self.messages.clone(),
-                        }),
-                    )
-                    .send(output)?;
-                }
+                self.messages.extend(messages);
             }
         };
         Ok(())
