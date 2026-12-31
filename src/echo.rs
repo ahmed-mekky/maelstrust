@@ -16,7 +16,7 @@ pub struct EchoNode {
 }
 
 impl Node<EchoPayload> for EchoNode {
-    fn init(id: String) -> anyhow::Result<Self>
+    fn init(id: String, _output: std::sync::mpsc::Sender<String>) -> anyhow::Result<Self>
     where
         Self: Sized,
     {

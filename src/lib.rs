@@ -10,6 +10,26 @@ pub struct Message<Payload> {
 }
 
 impl<Payload> Message<Payload> {
+    pub fn prepare(
+        &self,
+        src: Option<String>,
+        dest: Option<String>,
+        msg_id: Option<usize>,
+        payload: Option<Payload>,
+    ) -> Self
+    where
+        Payload: Clone,
+    {
+        Self {
+            src: src.unwrap_or(self.dest.clone()),
+            dest: dest.unwrap_or(self.src.clone()),
+            body: MessageBody {
+                id: msg_id,
+                in_reply_to: self.body.id,
+                payload: payload.unwrap_or(self.body.payload.clone()),
+            },
+        }
+    }
     pub fn send(&self, output: &mut impl Write) -> anyhow::Result<()>
     where
         Payload: Serialize,
@@ -44,7 +64,7 @@ pub enum InitPayload {
 }
 
 pub trait Node<Payload> {
-    fn init(id: String) -> anyhow::Result<Self>
+    fn init(id: String, tx: std::sync::mpsc::Sender<String>) -> anyhow::Result<Self>
     where
         Self: Sized;
     fn process(&mut self, msg: Message<Payload>, output: &mut StdoutLock) -> anyhow::Result<()>;
@@ -86,24 +106,36 @@ where
     P: DeserializeOwned,
     N: Node<P>,
 {
-    let mut stdin = std::io::stdin().lock().lines();
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    let init_tx = tx.clone();
+    std::thread::spawn(move || {
+        let stdin = std::io::stdin().lock().lines();
+        for line in stdin {
+            match line {
+                Ok(line) => {
+                    if tx.send(line).is_err() {
+                        break;
+                    }
+                }
+                Err(_) => {
+                    break;
+                }
+            }
+        }
+    });
+
     let mut stdout = std::io::stdout().lock();
 
-    let init_msg: Message<InitPayload> = serde_json::from_str(
-        &stdin
-            .next()
-            .expect("no init message received")
-            .context("failed to read init message from stdin")?,
-    )
-    .context("init message could not be deserialized")?;
+    let init_msg: Message<InitPayload> =
+        serde_json::from_str(&rx.recv().expect("no init message received"))
+            .context("init message could not be deserialized")?;
     let mut init_node = InitNode::default();
 
     init_node.process(init_msg, &mut stdout)?;
 
-    let mut node: N = Node::init(init_node.id)?;
+    let mut node: N = Node::init(init_node.id, init_tx)?;
 
-    for input in stdin {
-        let input = input?;
+    while let Ok(input) = rx.recv() {
         let msg: Message<P> = serde_json::from_str(&input)?;
         node.process(msg, &mut stdout)
             .context("Node step function failed")?;

@@ -16,7 +16,7 @@ pub struct GenerateIdNode {
 }
 
 impl Node<GenerateIdPayload> for GenerateIdNode {
-    fn init(node: String) -> anyhow::Result<Self>
+    fn init(node: String, _output: std::sync::mpsc::Sender<String>) -> anyhow::Result<Self>
     where
         Self: Sized,
     {
